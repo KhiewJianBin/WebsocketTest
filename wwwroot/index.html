@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebSocket tester</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --ok: #16865a; --in: #2563c9; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1.5rem; }
+  h1 { font-size: 1.4rem; }
+  .row { display: flex; gap: .5rem; margin-bottom: .75rem; }
+  input { flex: 1; min-width: 0; }
+  input, button { font: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 4px; }
+  button:not(:disabled) { cursor: pointer; }
+  #status.open { color: var(--ok); font-weight: 600; }
+  #log { height: 55vh; overflow-y: auto; border: 1px solid var(--line); padding: .5rem; font: .9rem/1.6 ui-monospace, Consolas, monospace; }
+  #log div { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log time { opacity: .6; margin-right: .75rem; }
+  .sent { color: var(--ok); }
+  .received { color: var(--in); }
+</style>
+</head>
+<body>
+  <h1>WebSocket tester</h1>
+
+  <div class="row">
+    <input id="url" aria-label="Server URL" value="ws://localhost:5000/ws">
+    <button id="toggle">Connect</button>
+  </div>
+  <p id="status" role="status">Disconnected</p>
+
+  <div class="row">
+    <input id="msg" aria-label="Message" placeholder="Type a message and press Enter" disabled>
+    <button id="send" disabled>Send</button>
+    <button id="clear">Clear log</button>
+  </div>
+  <div id="log" aria-live="polite"></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let ws = null;
+
+  function log(text, type = 'info') {
+    const line = document.createElement('div');
+    const time = document.createElement('time');
+    line.className = type;
+    time.textContent = new Date().toLocaleTimeString();
+    const label = { sent: 'Sent: ', received: 'Received: ', info: '' }[type];
+    line.append(time, label + text);
+    $('log').append(line);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+
+  function setState(state) {
+    const open = state === 'Connected';
+    $('status').textContent = state;
+    $('status').className = open ? 'open' : '';
+    $('msg').disabled = $('send').disabled = !open;
+    $('url').disabled = state !== 'Disconnected';
+    $('toggle').textContent =
+      state === 'Disconnected' ? 'Connect' : open ? 'Disconnect' : 'Cancel';
+  }
+
+  function connect() {
+    try {
+      ws = new WebSocket($('url').value.trim());
+    } catch (err) {
+      log(`Invalid URL: ${err.message}`);
+      return;
+    }
+    setState('Connecting…');
+
+    ws.onopen = () => { setState('Connected'); log('Connected'); $('msg').focus(); };
+    ws.onmessage = e => log(e.data, 'received');
+    ws.onerror = () => log('Connection error. Check that the server is running and the URL is right.');
+    ws.onclose = e => {
+      log(`Closed with code ${e.code}${e.reason ? ` (${e.reason})` : ''}`);
+      ws = null;
+      setState('Disconnected');
+    };
+  }
+
+  function sendMessage() {
+    const text = $('msg').value;
+    if (!text || ws?.readyState !== WebSocket.OPEN) return;
+    ws.send(text);
+    log(text, 'sent');
+    $('msg').value = '';
+  }
+
+  $('toggle').onclick = () => ws ? ws.close(1000) : connect();
+  $('send').onclick = sendMessage;
+  $('msg').onkeydown = e => { if (e.key === 'Enter') sendMessage(); };
+  $('clear').onclick = () => $('log').replaceChildren();
+</script>
+</body>
+</html>
